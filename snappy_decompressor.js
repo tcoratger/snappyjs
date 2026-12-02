@@ -22,8 +22,6 @@
 
 'use strict'
 
-var WORD_MASK = [0, 0xff, 0xffff, 0xffffff, 0xffffffff]
-
 function copyBytes (fromArray, fromPos, toArray, toPos, length) {
   var i
   for (i = 0; i < length; i++) {
@@ -79,15 +77,18 @@ SnappyDecompressor.prototype.uncompressToBuffer = function (outBuffer) {
       // Literal
       len = (c >>> 2) + 1
       if (len > 60) {
-        if (pos + 3 >= arrayLength) {
+        smallLen = len - 60
+        if (pos + smallLen > arrayLength) {
           return false
         }
-        smallLen = len - 60
-        len = array[pos] + (array[pos + 1] << 8) + (array[pos + 2] << 16) + (array[pos + 3] << 24)
-        len = (len & WORD_MASK[smallLen]) + 1
+        len = array[pos]
+        if (smallLen > 1) len += array[pos + 1] << 8
+        if (smallLen > 2) len += array[pos + 2] << 16
+        if (smallLen > 3) len += array[pos + 3] * 0x1000000
+        len += 1
         pos += smallLen
       }
-      if (pos + len > arrayLength) {
+      if (pos + len > arrayLength || outPos + len > outBuffer.length) {
         return false
       }
       copyBytes(array, pos, outBuffer, outPos, len)
@@ -96,6 +97,9 @@ SnappyDecompressor.prototype.uncompressToBuffer = function (outBuffer) {
     } else {
       switch (c & 0x3) {
         case 1:
+          if (pos >= arrayLength) {
+            return false
+          }
           len = ((c >>> 2) & 0x7) + 4
           offset = array[pos] + ((c >>> 5) << 8)
           pos += 1
@@ -113,20 +117,20 @@ SnappyDecompressor.prototype.uncompressToBuffer = function (outBuffer) {
             return false
           }
           len = (c >>> 2) + 1
-          offset = array[pos] + (array[pos + 1] << 8) + (array[pos + 2] << 16) + (array[pos + 3] << 24)
+          offset = array[pos] + (array[pos + 1] << 8) + (array[pos + 2] << 16) + array[pos + 3] * 0x1000000
           pos += 4
           break
         default:
           break
       }
-      if (offset === 0 || offset > outPos) {
+      if (offset === 0 || offset > outPos || outPos + len > outBuffer.length) {
         return false
       }
       selfCopyBytes(outBuffer, outPos, offset, len)
       outPos += len
     }
   }
-  return true
+  return outPos === outBuffer.length
 }
 
 exports.SnappyDecompressor = SnappyDecompressor

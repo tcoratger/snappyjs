@@ -276,3 +276,39 @@ test('uncompress() maxLength', function (t) {
 
   t.end()
 })
+
+test('uncompress() rejects a literal length that runs past the input', function (t) {
+  var compressed = new Uint8Array([0x01, 0xfc, 0xfa, 0xff, 0xff, 0xff])
+  t.throws(function () { snappyjs.uncompress(compressed) }, new Error('Invalid Snappy bitstream'))
+  t.end()
+})
+
+test('uncompress() rejects output shorter than the declared length', function (t) {
+  var compressed = new Uint8Array([0x04, 0x04, 0x61, 0x62])
+  t.throws(function () { snappyjs.uncompress(compressed) }, new Error('Invalid Snappy bitstream'))
+  t.end()
+})
+
+test('uncompress() rejects output longer than the declared length', function (t) {
+  var compressed = new Uint8Array([0x01, 0x04, 0x61, 0x62])
+  t.throws(function () { snappyjs.uncompress(compressed) }, new Error('Invalid Snappy bitstream'))
+  t.end()
+})
+
+test('uncompress() rejects a copy whose offset byte is missing', function (t) {
+  var compressed = new Uint8Array([0x02, 0x00, 0x61, 0x01])
+  t.throws(function () { snappyjs.uncompress(compressed) }, new Error('Invalid Snappy bitstream'))
+  t.end()
+})
+
+test('uncompress() rejects a 4-byte copy offset past the output', function (t) {
+  var compressed = new Uint8Array([0x02, 0x00, 0x61, 0x03, 0x00, 0x00, 0x00, 0x80])
+  t.throws(function () { snappyjs.uncompress(compressed) }, new Error('Invalid Snappy bitstream'))
+  t.end()
+})
+
+test('uncompress() accepts a long literal that ends the input', function (t) {
+  var compressed = new Uint8Array([0x01, 0xf0, 0x00, 0x61])
+  t.same(snappyjs.uncompress(compressed), new Uint8Array([0x61]))
+  t.end()
+})
